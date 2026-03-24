@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workout Timer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        body { font-family: 'Press Start 2P', system-ui; }
+        .timer { font-size: 6rem; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-white min-h-screen flex items-center justify-center">
+    <div class="max-w-md w-full mx-auto p-6">
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold tracking-widest text-lime-400">WORKOUT</h1>
+            <p class="text-zinc-500 text-sm">3 SETS • UNTIMED</p>
+        </div>
+
+        <div id="progress" class="flex justify-center gap-3 mb-6">
+            <!-- JS will fill 1 2 3 indicators -->
+        </div>
+
+        <div id="status" class="text-4xl font-bold text-center mb-2 text-white">SET 1</div>
+        <div id="substatus" class="text-zinc-400 text-center mb-8 h-6">READY</div>
+        
+        <div id="timer-display" class="timer font-mono text-center text-lime-400 mb-10 tracking-tighter">GO!</div>
+
+        <button id="main-btn" 
+                class="w-full py-8 text-3xl font-bold rounded-3xl bg-lime-500 hover:bg-lime-600 active:scale-95 transition-all mb-8 text-zinc-950">
+            COMPLETE SET 1
+        </button>
+
+        <div class="grid grid-cols-2 gap-3 text-sm">
+            <button id="prev-btn" 
+                    class="py-4 bg-zinc-800 hover:bg-zinc-700 rounded-2xl font-medium">PREVIOUS SET</button>
+            <button id="skip-set-btn" 
+                    class="py-4 bg-zinc-800 hover:bg-zinc-700 rounded-2xl font-medium">SKIP SET</button>
+            <button id="reset-rest-btn" 
+                    class="py-4 bg-zinc-800 hover:bg-zinc-700 rounded-2xl font-medium">RESET REST</button>
+            <button id="skip-rest-btn" 
+                    class="py-4 bg-zinc-800 hover:bg-zinc-700 rounded-2xl font-medium">SKIP REST</button>
+        </div>
+
+        <button id="reset-cycle-btn" 
+                class="mt-6 w-full py-4 text-sm tracking-widest bg-red-900/50 hover:bg-red-900 rounded-2xl">
+            RESET FULL CYCLE
+        </button>
+    </div>
+
+    <script>
+        let currentSet = 1;
+        let phase = 'set'; // 'set', 'rest', 'complete'
+        let timeLeft = 0;
+        let interval = null;
+        let currentRestIndex = 0; // 1=after set1, 2=after set2, 3=after set3
+        const restDurations = [0, 30, 30, 60];
+
+        const statusEl = document.getElementById('status');
+        const substatusEl = document.getElementById('substatus');
+        const timerDisplay = document.getElementById('timer-display');
+        const mainBtn = document.getElementById('main-btn');
+        const prevBtn = document.getElementById('prev-btn');
+        const skipSetBtn = document.getElementById('skip-set-btn');
+        const resetRestBtn = document.getElementById('reset-rest-btn');
+        const skipRestBtn = document.getElementById('skip-rest-btn');
+        const resetCycleBtn = document.getElementById('reset-cycle-btn');
+
+        function clearTimer() {
+            if (interval) {
+                clearInterval(interval);
+                interval = null;
+            }
+        }
+
+        function updateUI() {
+            // Progress indicators
+            let progressHTML = '';
+            for (let i = 1; i <= 3; i++) {
+                const active = (phase === 'set' && i === currentSet) || (phase === 'rest' && i === currentRestIndex);
+                progressHTML += `<div class="w-8 h-2 rounded ${active ? 'bg-lime-400' : 'bg-zinc-700'}"></div>`;
+            }
+            document.getElementById('progress').innerHTML = progressHTML;
+
+            if (phase === 'set') {
+                statusEl.textContent = `SET ${currentSet}`;
+                substatusEl.textContent = 'GO TIME';
+                timerDisplay.textContent = 'UNTIMED';
+                timerDisplay.className = 'timer font-mono text-center text-lime-400 mb-10 tracking-tighter';
+                mainBtn.textContent = `COMPLETE SET ${currentSet}`;
+                mainBtn.className = 'w-full py-8 text-3xl font-bold rounded-3xl bg-lime-500 hover:bg-lime-600 active:scale-95 transition-all mb-8 text-zinc-950';
+                
+                resetRestBtn.disabled = true;
+                skipRestBtn.disabled = true;
+            } 
+            else if (phase === 'rest') {
+                const isFinal = currentRestIndex === 3;
+                statusEl.textContent = isFinal ? 'FINAL REST' : `REST ${currentRestIndex}`;
+                substatusEl.textContent = '';
+                timerDisplay.textContent = `${timeLeft}`;
+                timerDisplay.className = 'timer font-mono text-center text-orange-400 mb-10 tracking-tighter';
+                mainBtn.textContent = 'WORKING';
+                mainBtn.className = 'w-full py-8 text-3xl font-bold rounded-3xl bg-zinc-700 mb-8 cursor-default';
+                
+                resetRestBtn.disabled = false;
+                skipRestBtn.disabled = false;
+            } 
+            else if (phase === 'complete') {
+                statusEl.textContent = 'CYCLE DONE';
+                substatusEl.textContent = 'NICE WORK';
+                timerDisplay.textContent = '✅';
+                timerDisplay.className = 'timer font-mono text-center text-lime-400 mb-10';
+                mainBtn.textContent = 'START NEW CYCLE';
+                mainBtn.className = 'w-full py-8 text-3xl font-bold rounded-3xl bg-lime-500 hover:bg-lime-600 active:scale-95 transition-all mb-8 text-zinc-950';
+                
+                resetRestBtn.disabled = true;
+                skipRestBtn.disabled = true;
+            }
+
+            // Enable/disable skip set / prev
+            prevBtn.disabled = (currentSet === 1 && phase === 'set');
+            skipSetBtn.disabled = (phase === 'complete');
+        }
+
+        function startRest(restIndex) {
+            clearTimer();
+            currentRestIndex = restIndex;
+            timeLeft = restDurations[restIndex];
+            phase = 'rest';
+            updateUI();
+
+            interval = setInterval(() => {
+                timeLeft--;
+                timerDisplay.textContent = timeLeft;
+                if (timeLeft <= 0) {
+                    clearTimer();
+                    finishRest();
+                }
+            }, 1000);
+        }
+
+        function finishRest() {
+            clearTimer();
+            beep();
+            if (currentRestIndex < 3) {
+                currentSet = currentRestIndex + 1;
+                phase = 'set';
+            } else {
+                phase = 'complete';
+            }
+            updateUI();
+        }
+
+        function completeCurrentSet() {
+            clearTimer();
+            if (currentSet < 3) {
+                startRest(currentSet);
+            } else {
+                startRest(3);
+            }
+        }
+
+        function resetCycle() {
+            clearTimer();
+            currentSet = 1;
+            phase = 'set';
+            currentRestIndex = 0;
+            timeLeft = 0;
+            updateUI();
+        }
+
+        function goToPreviousSet() {
+            clearTimer();
+            if (phase === 'rest') {
+                currentSet = currentRestIndex;
+                phase = 'set';
+            } else if (phase === 'set' && currentSet > 1) {
+                currentSet--;
+            } else if (phase === 'complete') {
+                currentSet = 3;
+                phase = 'set';
+            }
+            updateUI();
+        }
+
+        function skipCurrentSet() {
+            clearTimer();
+            if (phase === 'rest') {
+                finishRest();
+            } else if (phase === 'set') {
+                if (currentSet < 3) {
+                    currentSet++;
+                    phase = 'set';
+                } else {
+                    phase = 'complete';
+                }
+            }
+            updateUI();
+        }
+
+        function resetCurrentRest() {
+            if (phase === 'rest') {
+                timeLeft = restDurations[currentRestIndex];
+                timerDisplay.textContent = timeLeft;
+            }
+        }
+
+        function skipCurrentRest() {
+            if (phase === 'rest') {
+                clearTimer();
+                finishRest();
+            }
+        }
+
+        // Button listeners
+        mainBtn.addEventListener('click', () => {
+            if (phase === 'set') {
+                completeCurrentSet();
+            } else if (phase === 'complete') {
+                resetCycle();
+            }
+        });
+
+        prevBtn.addEventListener('click', goToPreviousSet);
+        skipSetBtn.addEventListener('click', skipCurrentSet);
+        resetRestBtn.addEventListener('click', resetCurrentRest);
+        skipRestBtn.addEventListener('click', skipCurrentRest);
+        resetCycleBtn.addEventListener('click', resetCycle);
+
+        // Initial
+        updateUI();
+
+        function beep() {
+            try {
+                const audio = new AudioContext();
+                const oscillator = audio.createOscillator();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(800, audio.currentTime);
+                const gain = audio.createGain();
+                oscillator.connect(gain);
+                gain.connect(audio.destination);
+                oscillator.start();
+                setTimeout(() => oscillator.stop(), 300);
+            } catch(e) {}
+        }
+    </script>
+</body>
+</html>
